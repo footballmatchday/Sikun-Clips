@@ -187,7 +187,7 @@ analyseButton.addEventListener('click',async()=>{
             const result=await transcriber(audioUrl,{language:'spanish',task:'transcribe',return_timestamps:true,chunk_length_s:30,stride_length_s:5});
             const chunks=result.chunks||[];
             const stamp=t=>{const ms=Math.max(0,Math.round((t||0)*1000));const h=String(Math.floor(ms/3600000)).padStart(2,'0'),m=String(Math.floor(ms%3600000/60000)).padStart(2,'0'),sec=String(Math.floor(ms%60000/1000)).padStart(2,'0'),z=String(ms%1000).padStart(3,'0');return h+':'+m+':'+sec+','+z};
-            const srt=chunks.map((ch,n)=>{const ts=Array.isArray(ch.timestamp)?ch.timestamp:[0,0];return (n+1)+'\n'+stamp(ts[0])+' --> '+stamp(ts[1]??ts[0]+2)+'\n'+(ch.text||'').trim()}).join('\n\n')||'1\\n00:00:00,000 --> 00:00:02,000\\n'+(result.text||'');
+            const srt=chunks.map((ch,n)=>{const ts=Array.isArray(ch.timestamp)?ch.timestamp:[0,0];return (n+1)+'\n'+stamp(ts[0])+' --> '+stamp(ts[1]??ts[0]+2)+'\n'+(ch.text||'').trim()}).join('\n\n')||'1\n00:00:00,000 --> 00:00:02,000\n'+(result.text||'');
             await ffmpeg.writeFile(srtName,new TextEncoder().encode(srt));
             subtitleFilter=',subtitles='+srtName;
           }finally{URL.revokeObjectURL(audioUrl);}
