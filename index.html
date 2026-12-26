@@ -27,7 +27,7 @@ footer{margin-top:30px;text-align:center;color:#72869d;font-size:11px}
 <section class="panel"><h2>01 · Añade tu vídeo</h2><p class="sub">Selecciona un archivo para previsualizarlo en tu dispositivo.</p>
 <div class="drop" id="drop"><div class="upload-icon">↑</div><strong>Arrastra tu vídeo aquí</strong><p>o selecciona un archivo desde tu dispositivo</p><button class="btn" id="choose">Elegir vídeo</button><input id="file" type="file" accept="video/mp4,video/webm,video/quicktime,video/*" hidden><div class="file-note">MP4, MOV o WEBM · La previsualización es local</div></div>
 <div class="preview" id="preview"><div class="file-row"><span id="filename"></span><button class="btn secondary" id="remove">Quitar</button></div><video id="video" controls playsinline></video></div>
-<div class="urlbox"><label for="videoUrl">O pega un enlace de YouTube</label><div class="urlrow"><input class="field" id="videoUrl" type="url" placeholder="https://www.youtube.com/watch?v=..."><button class="btn secondary" id="checkUrl">Comprobar</button></div><p class="hint" id="urlHint">La importación directa por enlace necesita una integración autorizada; pegar un enlace no descarga el vídeo.</p></div>
+<div class="urlbox"><label for="videoUrl">O pega un enlace de YouTube</label><div class="urlrow"><input class="field" id="videoUrl" type="url" placeholder="https://www.youtube.com/watch?v=..."><button class="btn secondary" id="checkUrl">Comprobar</button></div><p class="hint" id="urlHint">La importación directa por enlace necesita una integración autorizada; pegar un enlace no descarga el vídeo.</p><div id="youtubePreview" style="display:none;margin-top:14px"><div class="file-note" style="margin-bottom:8px">Vista previa del vídeo de YouTube</div><div style="position:relative;padding-top:56.25%;border-radius:13px;overflow:hidden;background:#000"><iframe id="youtubeFrame" title="Vista previa de YouTube" style="position:absolute;inset:0;width:100%;height:100%;border:0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen></iframe></div><p class="hint">Puedes comprobar el vídeo aquí. Para crear clips MP4 necesitas subir el archivo original o conectar una fuente de vídeo autorizada; YouTube no entrega el archivo reproducible para descargarlo desde esta página.</p></div></div>
 </section>
 <aside class="panel"><h2>02 · Configura tus clips</h2><p class="sub">Elige cómo quieres preparar tus momentos.</p><div class="options">
 <div class="option-group"><label>Duración del clip</label><div class="choices" data-group="duration"><button class="choice active">15 s</button><button class="choice">30 s</button><button class="choice">45 s</button><button class="choice">60 s</button></div></div>
@@ -46,7 +46,25 @@ function loadFile(file){if(!file||!file.type.startsWith('video/')){message.textC
 document.getElementById('choose').onclick=()=>fileInput.click();fileInput.onchange=e=>loadFile(e.target.files[0]);document.getElementById('remove').onclick=()=>{video.pause();video.removeAttribute('src');video.load();if(currentUrl)URL.revokeObjectURL(currentUrl);currentUrl=null;fileInput.value='';preview.style.display='none';drop.style.display='flex';analyse.disabled=true;message.textContent='Primero añade un vídeo.'};
 ['dragenter','dragover'].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.add('over')}));['dragleave','drop'].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.remove('over')}));drop.addEventListener('drop',e=>loadFile(e.dataTransfer.files[0]));
 document.querySelectorAll('.choices').forEach(group=>group.addEventListener('click',e=>{if(!e.target.classList.contains('choice'))return;group.querySelectorAll('.choice').forEach(b=>b.classList.remove('active'));e.target.classList.add('active')}));
-document.getElementById('checkUrl').onclick=()=>{const v=document.getElementById('videoUrl').value.trim(),hint=document.getElementById('urlHint');try{const u=new URL(v);if(!['youtube.com','www.youtube.com','youtu.be','m.youtube.com'].includes(u.hostname)){hint.textContent='Introduce un enlace válido de YouTube.';return}hint.textContent='Enlace reconocido. Para importar el vídeo hace falta conectar una integración autorizada.'}catch{hint.textContent='Escribe un enlace completo y válido de YouTube.'}};
+document.getElementById('checkUrl').onclick=()=>{
+ const v=document.getElementById('videoUrl').value.trim(),hint=document.getElementById('urlHint');
+ const preview=document.getElementById('youtubePreview'),frame=document.getElementById('youtubeFrame');
+ try{
+  const u=new URL(v);let id='';
+  if(['youtu.be'].includes(u.hostname)) id=u.pathname.split('/').filter(Boolean)[0]||'';
+  else if(['youtube.com','www.youtube.com','m.youtube.com','music.youtube.com'].includes(u.hostname)){
+   id=u.searchParams.get('v')||'';
+   if(!id){const parts=u.pathname.split('/').filter(Boolean);if(['shorts','embed','live'].includes(parts[0]))id=parts[1]||'';}
+  }else throw new Error('host');
+  if(!/^[A-Za-z0-9_-]{11}$/.test(id))throw new Error('id');
+  frame.src='https://www.youtube-nocookie.com/embed/'+id;
+  preview.style.display='block';
+  hint.textContent='Vídeo de YouTube reconocido correctamente.';
+ }catch{
+  frame.src='';preview.style.display='none';
+  hint.textContent='No reconozco ese enlace. Pega una URL completa de un vídeo de YouTube.';
+ }
+};
 analyse.onclick=()=>{message.textContent='La interfaz está preparada, pero todavía no hay un servidor de IA conectado. El siguiente paso será integrar el procesamiento de vídeo y la generación de clips.'};
 
 </script>
