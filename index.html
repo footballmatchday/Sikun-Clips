@@ -164,7 +164,21 @@ analyseButton.addEventListener('click',async()=>{
         try{
           if(!transcriberPromise){
             messageBox.textContent='Cargando el modelo gratuito de subtítulos (solo la primera vez)…';
-            transcriberPromise=pipeline('automatic-speech-recognition','onnx-community/whisper-tiny',{dtype:'q8'});
+            transcriberPromise=pipeline('automatic-speech-recognition','onnx-community/whisper-tiny',{
+              dtype:'q8',
+              device:'wasm',
+              progress_callback:(p)=>{
+                if(p.status==='progress'){
+                  const pct=Number.isFinite(p.progress)?Math.round(p.progress):0;
+                  const file=p.file||'archivos del modelo';
+                  messageBox.textContent='Descargando modelo gratuito: '+file+' · '+pct+'%';
+                }else if(p.status==='done'){
+                  messageBox.textContent='Modelo descargado. Preparando reconocimiento de voz…';
+                }else if(p.status==='initiate'){
+                  messageBox.textContent='Iniciando descarga del modelo gratuito…';
+                }
+              }
+            }).catch(error=>{transcriberPromise=null;throw error;});
           }
           const transcriber=await transcriberPromise;
           messageBox.textContent='Transcribiendo el clip '+(i+1)+'…';
