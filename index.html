@@ -35,7 +35,7 @@ footer{margin-top:30px;text-align:center;color:#72869d;font-size:11px}
 <div class="option-group"><label>Estilo de contenido</label><div class="choices" data-group="style"><button class="choice active">Fútbol</button><button class="choice">Entrevistas</button><button class="choice">Humor</button><button class="choice">Documental</button><button class="choice">General</button></div></div>
 <div class="option-group"><label>Plataforma principal</label><div class="choices" data-group="platform"><button class="choice active">TikTok</button><button class="choice">YouTube Shorts</button><button class="choice">Instagram Reels</button></div></div>
 <div class="selectrow"><div><label for="captions">Subtítulos</label><select id="captions"><option>Automáticos</option><option>Sin subtítulos</option></select></div><div><label for="framing">Encuadre</label><select id="framing"><option>Inteligente</option><option>Centro</option><option>Original</option></select></div></div>
-</div><button class="btn wide" id="analyse" disabled>✦ Analizar vídeo con IA</button><div class="notice" id="message">Primero añade un vídeo. El análisis con IA y la exportación se activarán al conectar el motor de procesamiento.</div></aside>
+</div><div class="option-group" style="margin-top:16px"><label for="clipStart">Inicio del momento (segundos)</label><div class="urlrow"><input class="field" id="clipStart" type="number" min="0" step="1" value="0"><button class="btn secondary" id="addMoment" type="button">Añadir momento</button></div><p class="hint">Reproduce el vídeo, apunta el segundo donde empieza el momento y añádelo a la lista.</p><div id="moments" style="display:grid;gap:8px;margin-top:10px"></div></div><button class="btn wide" id="analyse" disabled>✦ Crear clips seleccionados</button><div class="notice" id="message">Añade un vídeo y marca los momentos que quieras recortar. El procesamiento se realizará en tu dispositivo.</div></aside>
 </div>
 <section class="features"><article class="feature"><div class="ico">✦</div><b>Momentos destacados</b><p>La IA podrá detectar jugadas, reacciones y momentos clave.</p></article><article class="feature"><div class="ico">▤</div><b>Subtítulos automáticos</b><p>Prepara textos sincronizados y fáciles de leer.</p></article><article class="feature"><div class="ico">◫</div><b>Encuadre inteligente</b><p>Adapta la imagen al formato vertical sin perder el foco.</p></article></section>
 <footer>SIKUN CLIPS · Proyecto en desarrollo · Procesamiento real todavía no conectado</footer>
@@ -48,4 +48,70 @@ document.getElementById('choose').onclick=()=>fileInput.click();fileInput.onchan
 document.querySelectorAll('.choices').forEach(group=>group.addEventListener('click',e=>{if(!e.target.classList.contains('choice'))return;group.querySelectorAll('.choice').forEach(b=>b.classList.remove('active'));e.target.classList.add('active')}));
 document.getElementById('checkUrl').onclick=()=>{const v=document.getElementById('videoUrl').value.trim(),hint=document.getElementById('urlHint');try{const u=new URL(v);if(!['youtube.com','www.youtube.com','youtu.be','m.youtube.com'].includes(u.hostname)){hint.textContent='Introduce un enlace válido de YouTube.';return}hint.textContent='Enlace reconocido. Para importar el vídeo hace falta conectar una integración autorizada.'}catch{hint.textContent='Escribe un enlace completo y válido de YouTube.'}};
 analyse.onclick=()=>{message.textContent='La interfaz está preparada, pero todavía no hay un servidor de IA conectado. El siguiente paso será integrar el procesamiento de vídeo y la generación de clips.'};
+
+</script>
+<script type="module">
+import { FFmpeg } from 'https://cdn.jsdelivr.net/npm/@ffmpeg/ffmpeg@0.12.10/dist/esm/index.js';
+import { toBlobURL } from 'https://cdn.jsdelivr.net/npm/@ffmpeg/util@0.12.1/dist/esm/index.js';
+const ffmpeg = new FFmpeg();
+let ffmpegReady = false;
+let sourceFile = null;
+let moments = [];
+const startInput = document.getElementById('clipStart');
+const momentsBox = document.getElementById('moments');
+const messageBox = document.getElementById('message');
+const analyseButton = document.getElementById('analyse');
+const durationButtons = document.querySelector('[data-group="duration"]');
+function selectedDuration(){const active=durationButtons.querySelector('.active');return Number((active?.textContent||'30').match(/\\d+/)?.[0]||30);}
+function renderMoments(){
+  momentsBox.innerHTML='';
+  moments.forEach((second,index)=>{
+    const row=document.createElement('div');row.className='file-row';
+    const label=document.createElement('span');label.textContent='Momento '+(index+1)+' · '+second+' s';
+    const remove=document.createElement('button');remove.className='btn secondary';remove.type='button';remove.textContent='Quitar';
+    remove.onclick=()=>{moments.splice(index,1);renderMoments()};
+    row.append(label,remove);momentsBox.append(row);
+  });
+}
+document.getElementById('file').addEventListener('change',e=>{sourceFile=e.target.files?.[0]||null;});
+document.getElementById('choose').addEventListener('click',()=>{sourceFile=document.getElementById('file').files?.[0]||sourceFile;});
+document.getElementById('addMoment').addEventListener('click',()=>{
+  const seconds=Number(startInput.value);
+  if(!Number.isFinite(seconds)||seconds<0){messageBox.textContent='Introduce un segundo de inicio válido.';return;}
+  if(moments.includes(seconds)){messageBox.textContent='Ese momento ya está en la lista.';return;}
+  moments.push(seconds);moments.sort((a,b)=>a-b);renderMoments();
+  messageBox.textContent='Momento añadido. Puedes añadir más o crear los clips.';
+});
+document.getElementById('remove').addEventListener('click',()=>{sourceFile=null;moments=[];renderMoments()});
+analyseButton.addEventListener('click',async()=>{
+  sourceFile=document.getElementById('file').files?.[0]||sourceFile;
+  if(!sourceFile){messageBox.textContent='Primero selecciona un vídeo.';return;}
+  if(!moments.length){messageBox.textContent='Añade al menos un momento de inicio.';return;}
+  analyseButton.disabled=true;
+  try{
+    if(!ffmpegReady){
+      messageBox.textContent='Preparando el motor de vídeo. La primera carga puede tardar un poco…';
+      ffmpeg.on('log',({message})=>{if(message)messageBox.textContent=message.slice(-180)});
+      const base='https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.6/dist/umd';
+      await ffmpeg.load({coreURL:await toBlobURL(base+'/ffmpeg-core.js','text/javascript'),wasmURL:await toBlobURL(base+'/ffmpeg-core.wasm','application/wasm')});
+      ffmpegReady=true;
+    }
+    messageBox.textContent='Preparando el vídeo…';
+    const inputName='sikun-input';
+    await ffmpeg.writeFile(inputName,new Uint8Array(await sourceFile.arrayBuffer()));
+    const length=selectedDuration();
+    for(let i=0;i<moments.length;i++){
+      const second=moments[i],out='sikun-clip-'+(i+1)+'.mp4';
+      messageBox.textContent='Creando clip '+(i+1)+' de '+moments.length+'…';
+      await ffmpeg.exec(['-ss',String(second),'-i',inputName,'-t',String(length),'-vf','scale=trunc(iw/2)*2:trunc(ih/2)*2','-c:v','libx264','-preset','ultrafast','-c:a','aac','-movflags','+faststart',out]);
+      const data=await ffmpeg.readFile(out);
+      const url=URL.createObjectURL(new Blob([data.buffer],{type:'video/mp4'}));
+      const link=document.createElement('a');link.href=url;link.download='sikun-clip-'+(i+1)+'.mp4';link.textContent='Descargar clip '+(i+1);
+      link.className='btn secondary';link.style.display='inline-block';link.style.textDecoration='none';link.style.textAlign='center';link.style.margin='5px 5px 0 0';
+      momentsBox.append(link);
+    }
+    messageBox.textContent='¡Clips creados! Descarga cada uno desde la lista. El procesamiento se ha hecho en tu dispositivo.';
+  }catch(error){messageBox.textContent='No se pudo procesar el vídeo: '+(error?.message||'error desconocido')+'. Prueba con un MP4 más pequeño o inténtalo en Chrome.';}
+  finally{analyseButton.disabled=false;}
+});
 </script></body></html>
