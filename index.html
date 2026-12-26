@@ -62,7 +62,7 @@ const momentsBox = document.getElementById('moments');
 const messageBox = document.getElementById('message');
 const analyseButton = document.getElementById('analyse');
 const durationButtons = document.querySelector('[data-group="duration"]');
-function selectedDuration(){const active=durationButtons.querySelector('.active');return Number((active?.textContent||'30').match(/\\d+/)?.[0]||30);}
+function selectedDuration(){const active=durationButtons.querySelector('.active');return Number((active?.textContent||'30').match(/\d+/)?.[0]||30);}
 function renderMoments(){
   momentsBox.innerHTML='';
   moments.forEach((second,index)=>{
