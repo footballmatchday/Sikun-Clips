@@ -22,7 +22,7 @@ footer{margin-top:30px;text-align:center;color:#72869d;font-size:11px}
 </head>
 <body><main class="shell">
 <header><div class="brand"><div class="mark">S</div><div><div class="brand-name">SIKUN <span>CLIPS</span></div><div class="tag">Your moments. Your clips.</div></div></div><div class="status">● ESPACIO DE TRABAJO</div></header>
-<section class="hero"><div class="eyebrow">Edición inteligente · Próximamente</div><h1>De un vídeo largo<br>a <span>momentos épicos.</span></h1><p>Prepara clips verticales para TikTok, Reels y Shorts. Sube tu vídeo, configura el resultado y organiza los momentos que quieras destacar.</p></section>
+<section class="hero"><div class="eyebrow">Edición inteligente · Próximamente</div><h1>De un vídeo largo<br>a <span>momentos épicos.</span></h1><p>Prepara clips optimizados para TikTok, Reels y Shorts con exportación rápida en el dispositivo. Sube tu vídeo, configura el resultado y organiza los momentos que quieras destacar.</p></section>
 <div class="layout">
 <section class="panel"><h2>01 · Añade tu vídeo</h2><p class="sub">Selecciona un archivo para previsualizarlo en tu dispositivo.</p>
 <div class="drop" id="drop"><div class="upload-icon">↑</div><strong>Arrastra tu vídeo aquí</strong><p>o selecciona un archivo desde tu dispositivo</p><button class="btn" id="choose">Elegir vídeo</button><input id="file" type="file" accept="video/mp4,video/webm,video/quicktime,video/*" hidden><div class="file-note">MP4, MOV o WEBM · La previsualización es local</div></div>
@@ -151,12 +151,12 @@ analyseButton.addEventListener('click',async()=>{
     const length=selectedDuration();
     outputsBox.innerHTML='';
     const format=document.querySelector('[data-group="format"] .active')?.textContent||'9:16 vertical';
-    const crop=format.includes('9:16')?'crop=if(gt(iw/ih\\,9/16)\\,ih*9/16\\,iw):if(gt(iw/ih\\,9/16)\\,ih\\,iw*16/9),scale=720:1280':format.includes('1:1')?'crop=min(iw\\,ih):min(iw\\,ih),scale=720:720':'scale=1280:720:force_original_aspect_ratio=decrease,pad=1280:720:(ow-iw)/2:(oh-ih)/2';
+    const crop=format.includes('9:16')?'crop=if(gt(iw/ih\\,9/16)\\,ih*9/16\\,iw):if(gt(iw/ih\\,9/16)\\,ih\\,iw*16/9),scale=480:854,fps=24':format.includes('1:1')?'crop=min(iw\\,ih):min(iw\\,ih),scale=480:480,fps=24':'scale=854:480:force_original_aspect_ratio=decrease,pad=854:480:(ow-iw)/2:(oh-ih)/2,fps=24';
     const makeCaptions=document.getElementById('captions').value.startsWith('Automáticos');
     for(let i=0;i<moments.length;i++){
       const second=moments[i],out='sikun-clip-'+(i+1)+'.mp4',audio='sikun-audio-'+(i+1)+'.wav';
       messageBox.textContent='Recortando y adaptando formato '+(i+1)+' de '+moments.length+'…';
-      await ffmpeg.exec(['-ss',String(second),'-i',inputName,'-t',String(length),'-vf',crop,'-c:v','libx264','-preset','ultrafast','-crf','28','-threads','2','-c:a','aac','-b:a','96k','-movflags','+faststart',out]);
+      await ffmpeg.exec(['-ss',String(second),'-i',inputName,'-t',String(length),'-vf',crop,'-c:v','libx264','-preset','ultrafast','-crf','32','-threads','4','-c:a','aac','-b:a','64k','-movflags','+faststart',out]);
       const data=await ffmpeg.readFile(out);
       const url=URL.createObjectURL(new Blob([data],{type:'video/mp4'}));
       const link=document.createElement('a');link.href=url;link.download='sikun-clip-'+(i+1)+'.mp4';link.textContent='Descargar clip '+(i+1)+' (MP4)';
