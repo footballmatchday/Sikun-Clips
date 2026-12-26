@@ -151,7 +151,7 @@ analyseButton.addEventListener('click',async()=>{
     const length=selectedDuration();
     outputsBox.innerHTML='';
     const format=document.querySelector('[data-group="format"] .active')?.textContent||'9:16 vertical';
-    const crop=format.includes('9:16')?'crop=ih*9/16:ih,scale=720:1280':format.includes('1:1')?'crop=min(iw\\,ih):min(iw\\,ih),scale=720:720':'scale=1280:720:force_original_aspect_ratio=decrease,pad=1280:720:(ow-iw)/2:(oh-ih)/2';
+    const crop=format.includes('9:16')?'crop=if(gt(iw/ih\\,9/16)\\,ih*9/16\\,iw):if(gt(iw/ih\\,9/16)\\,ih\\,iw*16/9),scale=720:1280':format.includes('1:1')?'crop=min(iw\\,ih):min(iw\\,ih),scale=720:720':'scale=1280:720:force_original_aspect_ratio=decrease,pad=1280:720:(ow-iw)/2:(oh-ih)/2';
     const makeCaptions=document.getElementById('captions').value.startsWith('Automáticos');
     for(let i=0;i<moments.length;i++){
       const second=moments[i],out='sikun-clip-'+(i+1)+'.mp4',audio='sikun-audio-'+(i+1)+'.wav';
