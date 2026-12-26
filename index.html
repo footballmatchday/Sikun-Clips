@@ -35,10 +35,10 @@ footer{margin-top:30px;text-align:center;color:#72869d;font-size:11px}
 <div class="option-group"><label>Estilo de contenido</label><div class="choices" data-group="style"><button class="choice active">Fútbol</button><button class="choice">Entrevistas</button><button class="choice">Humor</button><button class="choice">Documental</button><button class="choice">General</button></div></div>
 <div class="option-group"><label>Plataforma principal</label><div class="choices" data-group="platform"><button class="choice active">TikTok</button><button class="choice">YouTube Shorts</button><button class="choice">Instagram Reels</button></div></div>
 <div class="selectrow"><div><label for="captions">Subtítulos</label><select id="captions"><option>Automáticos</option><option>Sin subtítulos</option></select></div><div><label for="framing">Encuadre</label><select id="framing"><option>Inteligente</option><option>Centro</option><option>Original</option></select></div></div>
-</div><div class="option-group" style="margin-top:16px"><label for="clipStart">Inicio del momento (segundos)</label><div class="urlrow"><input class="field" id="clipStart" type="number" min="0" step="1" value="0"><button class="btn secondary" id="addMoment" type="button">Añadir momento</button></div><p class="hint">Reproduce el vídeo, apunta el segundo donde empieza el momento y añádelo a la lista.</p><div id="moments" style="display:grid;gap:8px;margin-top:10px"></div></div><button class="btn wide" id="analyse" disabled>✦ Crear clips seleccionados</button><div class="notice" id="message">Añade un vídeo y marca los momentos que quieras recortar. El procesamiento se realizará en tu dispositivo.</div></aside>
+</div><div class="option-group" style="margin-top:16px"><label>Selección automática de momentos</label><p class="hint">Analiza cambios visuales del vídeo en tu dispositivo y propone fragmentos candidatos. No necesita una API de pago.</p><button class="btn secondary" id="autoDetect" type="button" style="width:100%;margin-top:8px">✦ Buscar momentos automáticamente</button><div id="moments" style="display:grid;gap:8px;margin-top:10px"></div></div><button class="btn wide" id="analyse" disabled>✦ Crear clips seleccionados</button><div class="notice" id="message">Añade un vídeo y marca los momentos que quieras recortar. El procesamiento se realizará en tu dispositivo.</div></aside>
 </div>
-<section class="features"><article class="feature"><div class="ico">✦</div><b>Momentos destacados</b><p>La IA podrá detectar jugadas, reacciones y momentos clave.</p></article><article class="feature"><div class="ico">▤</div><b>Subtítulos automáticos</b><p>Prepara textos sincronizados y fáciles de leer.</p></article><article class="feature"><div class="ico">◫</div><b>Encuadre inteligente</b><p>Adapta la imagen al formato vertical sin perder el foco.</p></article></section>
-<footer>SIKUN CLIPS · Proyecto en desarrollo · Procesamiento real todavía no conectado</footer>
+<section class="features"><article class="feature"><div class="ico">✦</div><b>Momentos destacados</b><p>La detección gratuita propone escenas con cambios visuales; la comprensión semántica con IA queda para una fase posterior.</p></article><article class="feature"><div class="ico">▤</div><b>Subtítulos automáticos</b><p>Prepara textos sincronizados y fáciles de leer.</p></article><article class="feature"><div class="ico">◫</div><b>Encuadre inteligente</b><p>Adapta la imagen al formato vertical sin perder el foco.</p></article></section>
+<footer>SIKUN CLIPS · Proyecto en desarrollo · Análisis visual básico y recorte local en el dispositivo</footer>
 </main>
 <script>
 const fileInput=document.getElementById('file'),drop=document.getElementById('drop'),preview=document.getElementById('preview'),video=document.getElementById('video'),analyse=document.getElementById('analyse'),message=document.getElementById('message');let currentUrl=null;
@@ -93,12 +93,38 @@ function renderMoments(){
 }
 document.getElementById('file').addEventListener('change',e=>{sourceFile=e.target.files?.[0]||null;});
 document.getElementById('choose').addEventListener('click',()=>{sourceFile=document.getElementById('file').files?.[0]||sourceFile;});
-document.getElementById('addMoment').addEventListener('click',()=>{
-  const seconds=Number(startInput.value);
-  if(!Number.isFinite(seconds)||seconds<0){messageBox.textContent='Introduce un segundo de inicio válido.';return;}
-  if(moments.includes(seconds)){messageBox.textContent='Ese momento ya está en la lista.';return;}
-  moments.push(seconds);moments.sort((a,b)=>a-b);renderMoments();
-  messageBox.textContent='Momento añadido. Puedes añadir más o crear los clips.';
+document.getElementById('autoDetect').addEventListener('click',async()=>{
+ sourceFile=document.getElementById('file').files?.[0]||sourceFile;
+ if(!sourceFile){messageBox.textContent='Primero selecciona un vídeo MP4 desde tu dispositivo.';return;}
+ const v=document.getElementById('video');
+ if(!Number.isFinite(v.duration)||v.duration<8){messageBox.textContent='Espera a que el vídeo termine de cargar y tenga una duración válida.';return;}
+ const canvas=document.createElement('canvas');canvas.width=160;canvas.height=90;
+ const ctx=canvas.getContext('2d',{willReadFrequently:true});
+ const samples=[];let previous=null;
+ document.getElementById('autoDetect').disabled=true;
+ try{
+  const step=Math.max(1.5,Math.min(3,v.duration/90));
+  for(let t=1;t<v.duration-2;t+=step){
+   messageBox.textContent='Analizando imágenes… '+Math.round(t/v.duration*100)+'%';
+   await new Promise((resolve,reject)=>{
+    const done=()=>{v.removeEventListener('seeked',done);resolve()};
+    const fail=()=>{v.removeEventListener('error',fail);reject(new Error('No se pudo leer el vídeo'))};
+    v.addEventListener('seeked',done,{once:true});v.addEventListener('error',fail,{once:true});v.currentTime=t;
+   });
+   ctx.drawImage(v,0,0,160,90);
+   const pixels=ctx.getImageData(0,0,160,90).data;
+   let score=0;
+   if(previous){for(let p=0;p<pixels.length;p+=16){score+=Math.abs(pixels[p]-previous[p])+Math.abs(pixels[p+1]-previous[p+1])+Math.abs(pixels[p+2]-previous[p+2]);}score/=pixels.length/16;}
+   samples.push({time:t,score});previous=pixels;
+  }
+  const ranked=samples.filter((x,i)=>i>0&&i<samples.length-1&&x.score>=samples[i-1].score&&x.score>=samples[i+1].score).sort((a,b)=>b.score-a.score);
+  moments=[];
+  const separation=Math.max(12,selectedDuration());
+  for(const item of ranked){if(moments.every(t=>Math.abs(t-item.time)>=separation))moments.push(Math.max(0,Math.floor(item.time)));if(moments.length>=5)break;}
+  moments.sort((a,b)=>a-b);renderMoments();
+  messageBox.textContent=moments.length?'Hemos encontrado '+moments.length+' momentos candidatos por cambios visuales. Revísalos: el sistema gratuito no entiende todavía si una escena es un gol, una entrevista o una jugada.':'No se detectaron cambios visuales claros. Prueba con otro vídeo.';
+ }catch(error){messageBox.textContent='No se pudo analizar este archivo en el navegador: '+(error.message||'error');}
+ finally{document.getElementById('autoDetect').disabled=false;}
 });
 document.getElementById('remove').addEventListener('click',()=>{sourceFile=null;moments=[];renderMoments()});
 analyseButton.addEventListener('click',async()=>{
