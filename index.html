@@ -137,7 +137,7 @@ analyseButton.addEventListener('click',async()=>{
     if(!ffmpegReady){
       messageBox.textContent='Preparando el motor de vídeo. La primera carga puede tardar un poco…';
       ffmpeg.on('log',({message})=>{if(message)messageBox.textContent=message.slice(-180)});
-      const base='https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.6/dist/umd';
+      const base='https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.6/dist/esm';
       const workerURL=new URL('./ffmpeg/worker.js',window.location.href).href;
       await ffmpeg.load({classWorkerURL:workerURL,coreURL:await toBlobURL(base+'/ffmpeg-core.js','text/javascript'),wasmURL:await toBlobURL(base+'/ffmpeg-core.wasm','application/wasm')});
       ffmpegReady=true;
