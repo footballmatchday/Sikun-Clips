@@ -148,15 +148,15 @@ analyseButton.addEventListener('click',async()=>{
     const length=selectedDuration();
     for(let i=0;i<moments.length;i++){
       const second=moments[i],out='sikun-clip-'+(i+1)+'.mp4';
-      messageBox.textContent='Creando clip '+(i+1)+' de '+moments.length+'…';
-      await ffmpeg.exec(['-ss',String(second),'-i',inputName,'-t',String(length),'-vf','scale=trunc(iw/2)*2:trunc(ih/2)*2','-c:v','libx264','-preset','ultrafast','-c:a','aac','-movflags','+faststart',out]);
+      messageBox.textContent='Creando clip rápido '+(i+1)+' de '+moments.length+'…';
+      await ffmpeg.exec(['-ss',String(second),'-i',inputName,'-t',String(length),'-c','copy','-avoid_negative_ts','make_zero','-movflags','+faststart',out]);
       const data=await ffmpeg.readFile(out);
       const url=URL.createObjectURL(new Blob([data.buffer],{type:'video/mp4'}));
       const link=document.createElement('a');link.href=url;link.download='sikun-clip-'+(i+1)+'.mp4';link.textContent='Descargar clip '+(i+1);
       link.className='btn secondary';link.style.display='inline-block';link.style.textDecoration='none';link.style.textAlign='center';link.style.margin='5px 5px 0 0';
       momentsBox.append(link);
     }
-    messageBox.textContent='¡Clips creados! Descarga cada uno desde la lista. El procesamiento se ha hecho en tu dispositivo.';
+    messageBox.textContent='¡Clips creados! Descarga cada uno desde la lista. Se ha usado el modo rápido sin recomprimir el vídeo.';
   }catch(error){messageBox.textContent='No se pudo procesar el vídeo: '+(error?.message||'error desconocido')+'. Prueba con un MP4 más pequeño o inténtalo en Chrome.';}
   finally{analyseButton.disabled=false;}
 });
