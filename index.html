@@ -65,7 +65,7 @@ document.getElementById('checkUrl').onclick=()=>{
   hint.textContent='No reconozco ese enlace. Pega una URL completa de un vídeo de YouTube.';
  }
 };
-analyse.onclick=()=>{message.textContent='La interfaz está preparada, pero todavía no hay un servidor de IA conectado. El siguiente paso será integrar el procesamiento de vídeo y la generación de clips.'};
+// El procesamiento real se conecta en el módulo de abajo.
 
 </script>
 <script type="module">
@@ -156,54 +156,67 @@ analyseButton.addEventListener('click',async()=>{
     for(let i=0;i<moments.length;i++){
       const second=moments[i],out='sikun-clip-'+(i+1)+'.mp4',audio='sikun-audio-'+(i+1)+'.wav',srtName='sikun-subs-'+(i+1)+'.srt';
       let subtitleFilter='';
+      let captionStatus='';
       if(makeCaptions){
-        messageBox.textContent='Extrayendo solo el audio del momento '+(i+1)+'…';
-        await ffmpeg.exec(['-ss',String(second),'-i',inputName,'-t',String(length),'-vn','-ac','1','-ar','16000','-c:a','pcm_s16le',audio]);
-        const wav=await ffmpeg.readFile(audio);
-        const audioUrl=URL.createObjectURL(new Blob([wav],{type:'audio/wav'}));
+        messageBox.textContent='Preparando audio para subtítulos del clip '+(i+1)+'…';
         try{
-          if(!transcriberPromise){
-            messageBox.textContent='Cargando el modelo gratuito de subtítulos (solo la primera vez)…';
-            transcriberPromise=pipeline('automatic-speech-recognition','onnx-community/whisper-tiny',{
-              dtype:'q8',
-              device:'wasm',
-              progress_callback:(p)=>{
-                if(p.status==='progress'){
-                  const pct=Number.isFinite(p.progress)?Math.round(p.progress):0;
-                  const file=p.file||'archivos del modelo';
-                  messageBox.textContent='Descargando modelo gratuito: '+file+' · '+pct+'%';
-                }else if(p.status==='done'){
-                  messageBox.textContent='Modelo descargado. Preparando reconocimiento de voz…';
-                }else if(p.status==='initiate'){
-                  messageBox.textContent='Iniciando descarga del modelo gratuito…';
+          await ffmpeg.exec(['-ss',String(second),'-i',inputName,'-t',String(length),'-vn','-ac','1','-ar','16000','-c:a','pcm_s16le',audio]);
+          const wav=await ffmpeg.readFile(audio);
+          const audioUrl=URL.createObjectURL(new Blob([wav],{type:'audio/wav'}));
+          try{
+            if(!transcriberPromise){
+              messageBox.textContent='Cargando modelo gratuito de subtítulos…';
+              transcriberPromise=pipeline('automatic-speech-recognition','onnx-community/whisper-tiny',{
+                dtype:'q8',
+                device:'wasm',
+                progress_callback:(p)=>{
+                  if(p.status==='progress'){
+                    const pct=Number.isFinite(p.progress)?Math.round(p.progress):0;
+                    messageBox.textContent='Descargando modelo: '+(p.file||'archivos')+' · '+pct+'%';
+                  }else if(p.status==='done'){
+                    messageBox.textContent='Modelo descargado. Preparando reconocimiento…';
+                  }
                 }
-              }
-            }).catch(error=>{transcriberPromise=null;throw error;});
-          }
-          const transcriber=await transcriberPromise;
-          messageBox.textContent='Transcribiendo el clip '+(i+1)+'…';
-          const result=await transcriber(audioUrl,{language:'spanish',task:'transcribe',return_timestamps:true,chunk_length_s:30,stride_length_s:5});
-          const chunks=result.chunks||[];
-          const stamp=t=>{const ms=Math.max(0,Math.round((t||0)*1000));const h=String(Math.floor(ms/3600000)).padStart(2,'0'),m=String(Math.floor(ms%3600000/60000)).padStart(2,'0'),s=String(Math.floor(ms%60000/1000)).padStart(2,'0'),z=String(ms%1000).padStart(3,'0');return h+':'+m+':'+s+','+z};
-          const srt=chunks.map((ch,n)=>{const ts=Array.isArray(ch.timestamp)?ch.timestamp:[0,0];return (n+1)+'\n'+stamp(ts[0])+' --> '+stamp(ts[1]??ts[0]+2)+'\n'+(ch.text||'').trim()}).join('\n\n')||'1\n00:00:00,000 --> 00:00:02,000\n'+(result.text||'');
-          await ffmpeg.writeFile(srtName,new TextEncoder().encode(srt));
-          const srtUrl=URL.createObjectURL(new Blob([srt],{type:'text/plain;charset=utf-8'}));
-          const sub=document.createElement('a');sub.href=srtUrl;sub.download='sikun-subtitulos-'+(i+1)+'.srt';sub.textContent='Descargar también subtítulos (SRT)';sub.className='btn secondary';sub.style.padding='10px';outputsBox.append(sub);
-          subtitleFilter=',subtitles='+srtName;
-        }finally{URL.revokeObjectURL(audioUrl);await ffmpeg.deleteFile(audio).catch(()=>{});}
+              }).catch(error=>{transcriberPromise=null;throw error;});
+            }
+            const transcriber=await Promise.race([
+              transcriberPromise,
+              new Promise((_,reject)=>setTimeout(()=>reject(new Error('La descarga del modelo está tardando demasiado')),120000))
+            ]);
+            messageBox.textContent='Transcribiendo el clip '+(i+1)+'…';
+            const result=await transcriber(audioUrl,{language:'spanish',task:'transcribe',return_timestamps:true,chunk_length_s:30,stride_length_s:5});
+            const chunks=result.chunks||[];
+            const stamp=t=>{const ms=Math.max(0,Math.round((t||0)*1000));const h=String(Math.floor(ms/3600000)).padStart(2,'0'),m=String(Math.floor(ms%3600000/60000)).padStart(2,'0'),sec=String(Math.floor(ms%60000/1000)).padStart(2,'0'),z=String(ms%1000).padStart(3,'0');return h+':'+m+':'+sec+','+z};
+            const srt=chunks.map((ch,n)=>{const ts=Array.isArray(ch.timestamp)?ch.timestamp:[0,0];return (n+1)+'\\n'+stamp(ts[0])+' --> '+stamp(ts[1]??ts[0]+2)+'\\n'+(ch.text||'').trim()}).join('\\n\\n')||'1\\n00:00:00,000 --> 00:00:02,000\\n'+(result.text||'');
+            await ffmpeg.writeFile(srtName,new TextEncoder().encode(srt));
+            subtitleFilter=',subtitles='+srtName;
+          }finally{URL.revokeObjectURL(audioUrl);}
+        }catch(captionError){
+          transcriberPromise=null;
+          captionStatus=' El modelo de subtítulos no se pudo cargar; se exportará el vídeo sin subtítulos.';
+          subtitleFilter='';
+        }finally{
+          await ffmpeg.deleteFile(audio).catch(()=>{});
+        }
       }
       messageBox.textContent=makeCaptions?'Aplicando formato y subtítulos dentro del MP4 '+(i+1)+' de '+moments.length+'…':'Exportando clip '+(i+1)+' de '+moments.length+'…';
-      const videoFilter=crop+subtitleFilter;
-      const code=await ffmpeg.exec(['-ss',String(second),'-i',inputName,'-t',String(length),'-vf',videoFilter,'-c:v','libx264','-preset','ultrafast','-crf','32','-threads','4','-c:a','aac','-b:a','64k','-movflags','+faststart',out]);
-      if(code!==0)throw new Error(makeCaptions?'El motor de vídeo no pudo incrustar los subtítulos. Puede que esta versión de FFmpeg no incluya el filtro necesario.':'No se pudo exportar el clip.');
+      messageBox.textContent=subtitleFilter?'Incrustando subtítulos y exportando MP4 '+(i+1)+' de '+moments.length+'…':'Exportando vídeo MP4 '+(i+1)+' de '+moments.length+'…';
+      let code=await ffmpeg.exec(['-ss',String(second),'-i',inputName,'-t',String(length),'-vf',crop+subtitleFilter,'-c:v','libx264','-preset','ultrafast','-crf','32','-threads','4','-c:a','aac','-b:a','64k','-movflags','+faststart',out]);
+      if(code!==0&&subtitleFilter){
+        subtitleFilter='';
+        captionStatus=' El motor no admite subtítulos incrustados en esta versión; se ha priorizado crear el MP4.';
+        code=await ffmpeg.exec(['-ss',String(second),'-i',inputName,'-t',String(length),'-vf',crop,'-c:v','libx264','-preset','ultrafast','-crf','32','-threads','4','-c:a','aac','-b:a','64k','-movflags','+faststart',out]);
+      }
+      if(code!==0)throw new Error('No se pudo exportar el vídeo MP4.');
       const data=await ffmpeg.readFile(out);
       const url=URL.createObjectURL(new Blob([data],{type:'video/mp4'}));
-      const link=document.createElement('a');link.href=url;link.download='sikun-clip-'+(i+1)+'.mp4';link.textContent='Descargar clip '+(i+1)+' (MP4)';
+      const link=document.createElement('a');link.href=url;link.download='sikun-clip-'+(i+1)+'.mp4';link.textContent='Descargar vídeo terminado '+(i+1)+' (MP4)';
       link.className='btn secondary';link.style.display='inline-block';link.style.textDecoration='none';link.style.textAlign='center';link.style.padding='10px';
       outputsBox.append(link);
-      if(makeCaptions)await ffmpeg.deleteFile(srtName).catch(()=>{});
+      await ffmpeg.deleteFile(srtName).catch(()=>{});
+      if(captionStatus)messageBox.textContent='Clip MP4 creado.'+captionStatus;
     }
-    messageBox.textContent=makeCaptions?'Clips creados con los subtítulos incrustados en el propio MP4. También puedes descargar el SRT.':'Clips creados con el formato elegido. Descarga los MP4.';
+    if(!captionStatus)messageBox.textContent=makeCaptions?'Vídeos MP4 creados. Los subtítulos se han incrustado cuando el motor lo ha permitido.':'Vídeos MP4 creados correctamente.';
   }catch(error){messageBox.textContent='No se pudo procesar el vídeo: '+(error?.message||'error desconocido')+'. Prueba con un MP4 más pequeño o inténtalo en Chrome.';}
   finally{analyseButton.disabled=false;}
 });
