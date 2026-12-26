@@ -187,7 +187,7 @@ analyseButton.addEventListener('click',async()=>{
             const result=await transcriber(audioUrl,{language:'spanish',task:'transcribe',return_timestamps:true,chunk_length_s:30,stride_length_s:5});
             const chunks=result.chunks||[];
             const stamp=t=>{const ms=Math.max(0,Math.round((t||0)*1000));const h=String(Math.floor(ms/3600000)).padStart(2,'0'),m=String(Math.floor(ms%3600000/60000)).padStart(2,'0'),sec=String(Math.floor(ms%60000/1000)).padStart(2,'0'),z=String(ms%1000).padStart(3,'0');return h+':'+m+':'+sec+','+z};
-            const srt=chunks.map((ch,n)=>{const ts=Array.isArray(ch.timestamp)?ch.timestamp:[0,0];return (n+1)+'\\n'+stamp(ts[0])+' --> '+stamp(ts[1]??ts[0]+2)+'\\n'+(ch.text||'').trim()}).join('\\n\\n')||'1\\n00:00:00,000 --> 00:00:02,000\\n'+(result.text||'');
+            const srt=chunks.map((ch,n)=>{const ts=Array.isArray(ch.timestamp)?ch.timestamp:[0,0];return (n+1)+'\n'+stamp(ts[0])+' --> '+stamp(ts[1]??ts[0]+2)+'\n'+(ch.text||'').trim()}).join('\n\n')||'1\\n00:00:00,000 --> 00:00:02,000\\n'+(result.text||'');
             await ffmpeg.writeFile(srtName,new TextEncoder().encode(srt));
             subtitleFilter=',subtitles='+srtName;
           }finally{URL.revokeObjectURL(audioUrl);}
@@ -201,11 +201,12 @@ analyseButton.addEventListener('click',async()=>{
       }
       messageBox.textContent=makeCaptions?'Aplicando formato y subtítulos dentro del MP4 '+(i+1)+' de '+moments.length+'…':'Exportando clip '+(i+1)+' de '+moments.length+'…';
       messageBox.textContent=subtitleFilter?'Incrustando subtítulos y exportando MP4 '+(i+1)+' de '+moments.length+'…':'Exportando vídeo MP4 '+(i+1)+' de '+moments.length+'…';
-      let code=await ffmpeg.exec(['-ss',String(second),'-i',inputName,'-t',String(length),'-vf',crop+subtitleFilter,'-c:v','libx264','-preset','ultrafast','-crf','32','-threads','4','-c:a','aac','-b:a','64k','-movflags','+faststart',out]);
+      let code=1;
+      try{code=await ffmpeg.exec(['-ss',String(second),'-i',inputName,'-t',String(length),'-vf',crop+subtitleFilter,'-c:v','libx264','-preset','ultrafast','-crf','32','-threads','4','-c:a','aac','-b:a','64k','-movflags','+faststart',out]);}catch(exportError){code=1;}
       if(code!==0&&subtitleFilter){
         subtitleFilter='';
         captionStatus=' El motor no admite subtítulos incrustados en esta versión; se ha priorizado crear el MP4.';
-        code=await ffmpeg.exec(['-ss',String(second),'-i',inputName,'-t',String(length),'-vf',crop,'-c:v','libx264','-preset','ultrafast','-crf','32','-threads','4','-c:a','aac','-b:a','64k','-movflags','+faststart',out]);
+        try{code=await ffmpeg.exec(['-ss',String(second),'-i',inputName,'-t',String(length),'-vf',crop,'-c:v','libx264','-preset','ultrafast','-crf','32','-threads','4','-c:a','aac','-b:a','64k','-movflags','+faststart',out]);}catch(exportError){code=1;}
       }
       if(code!==0)throw new Error('No se pudo exportar el vídeo MP4.');
       const data=await ffmpeg.readFile(out);
