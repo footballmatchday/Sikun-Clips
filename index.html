@@ -98,14 +98,15 @@ document.getElementById('autoDetect').addEventListener('click',async()=>{
  if(!sourceFile){messageBox.textContent='Primero selecciona un vídeo MP4 desde tu dispositivo.';return;}
  const v=document.getElementById('video');
  if(!Number.isFinite(v.duration)||v.duration<8){messageBox.textContent='Espera a que el vídeo termine de cargar y tenga una duración válida.';return;}
- const canvas=document.createElement('canvas');canvas.width=160;canvas.height=90;
+ const canvas=document.createElement('canvas');canvas.width=96;canvas.height=54;
  const ctx=canvas.getContext('2d',{willReadFrequently:true});
  const samples=[];let previous=null;
  document.getElementById('autoDetect').disabled=true;
  try{
-  const step=Math.max(1.5,Math.min(3,v.duration/90));
-  for(let t=1;t<v.duration-2;t+=step){
-   messageBox.textContent='Analizando imágenes… '+Math.round(t/v.duration*100)+'%';
+  const sampleCount=Math.min(24,Math.max(8,Math.floor(v.duration/20)));
+  for(let i=0;i<sampleCount;i++){
+   const t=1+(v.duration-3)*(i/(sampleCount-1));
+   messageBox.textContent='Analizando '+(i+1)+' de '+sampleCount+' imágenes… '+Math.round((i+1)/sampleCount*100)+'%';
    await new Promise((resolve,reject)=>{
     const done=()=>{v.removeEventListener('seeked',done);resolve()};
     const fail=()=>{v.removeEventListener('error',fail);reject(new Error('No se pudo leer el vídeo'))};
